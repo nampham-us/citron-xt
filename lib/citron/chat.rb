@@ -85,8 +85,11 @@ module Citron
 
     def checked(text)
       raise ArgumentError, 'expected text message content' unless text.is_a?(String)
-      raise ArgumentError, 'message contains a reserved turn delimiter' if text.match?(/<\|(?:im_start|im_end|endoftext)\|>/)
-      text
+      # Neutralise reserved turn delimiters instead of rejecting the request:
+      # agent clients routinely resend history/tool output that mentions them
+      # literally (code, logs, docs). Rendering them as [im_end] etc. keeps the
+      # text readable without letting it forge a turn boundary.
+      text.gsub(/<\|(im_start|im_end|endoftext)\|>/) { "[#{Regexp.last_match(1)}]" }
     end
 
     def render_call(call)
