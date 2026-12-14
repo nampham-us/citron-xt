@@ -112,7 +112,7 @@ module Citron
       server = WEBrick::HTTPServer.new(BindAddress: host, Port: port, DocumentRoot: ui, AccessLog: [],
         DirectoryIndex: ['index.html'], MimeTypes: WEBrick::HTTPUtils::DefaultMimeTypes.merge(
           'webmanifest'=>'application/manifest+json', 'mjs'=>'application/javascript', 'wasm'=>'application/wasm'))
-      %w[/v1 /props /slots /health /tools].each do |prefix|
+      %w[/v1 /props /slots /health /tools /metrics /mcp].each do |prefix|
         server.mount_proc(prefix) { |req,res| handle(req,res) }
       end
       server
@@ -128,6 +128,11 @@ module Citron
                when '/props' then properties
                when '/tools' then []
                when '/slots' then [{id: 0, is_processing: @slot.locked?, n_ctx: @capacity}]
+               # Compatibility stubs: PolyStrata/llama.cpp monitors poll these
+               # endpoints every second; answering 200 keeps WEBrick's 404
+               # log from flooding when Citron replaces them on port 8080.
+               when '/metrics' then {requests: [], totals: {requests: 0}, live: {}, conversation_cache: {}}
+               when '/mcp' then {servers: []}
                when '/v1/models' then {object: 'list', data: [model]}
                when "/v1/models/#{@name}" then model
                when '/v1/chat/completions', '/v1/completions'
