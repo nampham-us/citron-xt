@@ -172,7 +172,7 @@ static VkResult select_gpu(VkInstance instance, int index, VkPhysicalDevice *gpu
             for (uint32_t i = 0; i < count; ++i) {
                 if (index >= 0 && i != (uint32_t)index) continue;
                 vkGetPhysicalDeviceProperties(devices[i], props);
-                if (props->vendorID == 0x1002 && strstr(props->deviceName, "7900 XTX")) {
+                if (props->vendorID == 0x1002 && strstr(props->deviceName, "7900 XT")) {
                     *gpu = devices[i];
                     free(devices);
                     return VK_SUCCESS;

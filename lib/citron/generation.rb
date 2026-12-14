@@ -40,7 +40,7 @@ module Citron
       end
       sampling = sampling.for_generation(vocab, ids)
       width = dflash2_width || 8
-      confidence = dflash2_confidence || 0.35
+      confidence = dflash2_confidence || 0.7
       adaptive = dflash2_adaptive.nil? ? sampling.greedy_throughout? : dflash2_adaptive
       raise ArgumentError, '--dflash2-width must be 2, 4 or 8' unless [2,4,8].include?(width)
       raise ArgumentError, '--dflash2-confidence must be between 0 and 1' unless confidence.between?(0,1)
