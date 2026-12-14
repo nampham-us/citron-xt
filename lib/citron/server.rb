@@ -196,7 +196,14 @@ module Citron
         raise ArgumentError, 'expected a chat_template_kwargs object' unless kwargs.is_a?(Hash)
         effort = @reasoning
         effort = kwargs['enable_thinking'] ? 'high' : 'off' if kwargs.key?('enable_thinking')
-        effort = data['reasoning_effort'] if data['reasoning_effort']
+        # OpenAI/OpenCode reasoning efforts use names Citron does not accept
+        # verbatim (notably the default "medium"); map them onto Citron's
+        # off/low/high/xhigh scale instead of failing the whole request.
+        requested = data['reasoning_effort'] || kwargs['reasoning_effort']
+        if requested
+          effort = {'none' => 'off', 'off' => 'off', 'minimal' => 'low', 'low' => 'low',
+                    'medium' => 'high', 'high' => 'high', 'xhigh' => 'xhigh'}.fetch(requested.to_s.downcase, @reasoning)
+        end
       end
       sampling = Sampling.new(reasoning: effort, draft: @draft, **@sampling_options.merge(options))
       conversation = Chat.new(data['messages'], data.fetch('tools',[]), data.fetch('tool_choice','auto')) if chat
