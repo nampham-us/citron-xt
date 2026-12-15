@@ -98,7 +98,26 @@ The OpenAI-compatible endpoint is at `http://127.0.0.1:8080/v1`; the bundled cha
 
 ## Multilingual LoRA fix (anti language-contamination)
 
-For the GSQ-RCO IQ3_XXS model, a multilingual-fix LoRA can be applied to `output.weight` (lm_head, 248320 × 2048, Q6_K) to reduce language contamination in answers. The delta (rank 37, alpha 37) is shared with the UD-Q3_K_XL variant: mean |Δ| between the two `output.weight` tensors is ≈ 0.00003–0.00025 (requantize noise) while the LoRA delta norm is ~0.15, so the same LoRA is valid for both. Procedure: back up the 417 MB tensor region, dequantize Q6_K → add `B @ A` → requantize Q6_K in place (248,320 rows in ~17 s, worst requantize error 0.00509). Restore by copying the backup region back over offset 11006752.
+For the GSQ-RCO IQ3_XXS model, a multilingual-fix LoRA can be applied to `output.weight` (lm_head, 248320 × 2048, Q6_K) to reduce language contamination in answers. The delta (rank 37, alpha 37) is shared with the UD-Q3_K_XL variant: mean |Δ| between the two `output.weight` tensors is ≈ 0.00003–0.00025 (requantize noise) while the LoRA delta norm is ~0.15, so the same LoRA is valid for both.
+
+The patch script is [`scripts/apply-lora-gsq.py`](scripts/apply-lora-gsq.py). It dequantizes the `output.weight` region from Q6_K, adds the LoRA delta `B @ A`, and requantizes Q6_K in place (248,320 rows in ~17 s, worst requantize error 0.00509). Before writing, it verifies the region's SHA256 against a backup and aborts if the tensor has already changed.
+
+**Prerequisites**
+
+- Python packages `numpy` and `gguf` (GGUF reader/quantization).
+- A backup of the original `output.weight` region plus its JSON metadata (`data_offset`, `nbytes`, `sha256`) — the script refuses to run unless the current region still matches the backup.
+- Set the three path constants at the top of the script to your local files:
+  - `SHARD` — the GSQ-RCO IQ3_XXS model shard 1 (`…-00001-of-00002.gguf`)
+  - `LORA` — the multilingual-fix LoRA GGUF
+  - `BACKUP_META` — the backup metadata JSON
+
+**Run**
+
+```sh
+python scripts/apply-lora-gsq.py
+```
+
+**Restore** — copy the backed-up region back over the `output.weight` region (offset/length from the backup metadata); no model re-download needed.
 
 ## Notes & trade-offs
 
