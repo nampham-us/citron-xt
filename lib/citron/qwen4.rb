@@ -534,6 +534,12 @@ module Citron
       unit
     end
 
+    # Decode runs the fused sequence that #initialize builds after placement.
+    def extra_placement_schedules
+      fused = apply_row_units(@dispatches, 1)
+      fused.equal?(@dispatches) ? [] : [['decode', fused]]
+    end
+
     def apply_row_units(ops, rows, tails: false)
       return ops if @row_units.empty?
       starts = @row_units.select { |u| !tails || u.tails }.to_h { |u| [u.first.object_id,u] }
