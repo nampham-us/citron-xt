@@ -1,5 +1,7 @@
 # Citron on Radeon RX 7900 XT (20 GB)
 
+> Thanks to [Kazuho Oku](https://github.com/kazuho) ([kazuho/citron](https://github.com/kazuho/citron)) for the original Citron inference engine and the DFlash2 speculative-decoding architecture this fork builds on.
+
 A minimal fork of [kazuho/citron](https://github.com/kazuho/citron) that runs Citron on a **Radeon RX 7900 XT** (Navi 31, gfx1100, 84 CU, 20 GB VRAM). Upstream targets the 7900 XTX; this fork adds four small patches so XT owners get the same benefit, with DFlash2 speculative decoding tuned for the GSQ-RCO IQ3_XXS model.
 
 > **MacOS port is available in the [macOS](https://github.com/kazuho/citron/tree/macOS#readme) branch.**
