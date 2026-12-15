@@ -27,6 +27,7 @@ module Citron
       @quantized = {}
       @weights = @owner&.weights || {}
       @dispatches = []
+      @placement_schedules = []
       @zero = []
       @kv_layout = []
       @checkpoints = {}
