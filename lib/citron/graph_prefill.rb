@@ -245,20 +245,26 @@ module Citron
       end
     end
 
-    def pack_temporaries(spans, base)
+    # First fit in the order temporaries begin in SPANS (generic lifetimes):
+    # two temporaries share memory only if their lifetimes are disjoint there
+    # and in each of OTHERS, the lifetimes in the sequences that run instead.
+    # Without OTHERS, this is the interval packing of the generic lifetimes.
+    def pack_temporaries(spans, base, others = [])
       locations = {}
       stop = base
-      active = []
+      placed = []
+      overlap = ->(x, y) { x && y && x.first <= y.last && y.first <= x.last }
       spans.sort_by { |_,r| r.first }.each do |addr,(first,last)|
-        active.reject! { |x| x[2] < first }
-        start = base
         size = @temporary.fetch(addr)
-        active.each do |used, length, _|
+        live = placed.select do |_,_,other|
+          spans.fetch(other).last >= first || others.any? { |o| overlap.(o[addr], o[other]) }
+        end
+        start = base
+        live.sort_by(&:first).each do |used, length, _|
           break if start+size <= used
           start = [start,used+length].max
         end
-        active << [start,size,last]
-        active.sort_by!(&:first)
+        placed << [start,size,addr]
         locations[addr] = start
         stop = [stop,start+size].max
       end
@@ -280,7 +286,7 @@ module Citron
       end
       base = @words
       movable = spans.reject { |addr,_| locations.key?(addr) }
-      placements,stop = pack_temporaries(movable,base)
+      placements,stop = pack_temporaries(movable,base,others.map(&:last))
       locations.merge!(placements)
       @temporary_conflicts = placement_conflicts([['generic', spans], *others], locations) if Graph.check_temporaries
       @words = stop
