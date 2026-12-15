@@ -121,10 +121,10 @@ python scripts/apply-lora-gsq.py
 
 ## Notes & trade-offs
 
-- IQ3_XXS is a low quantization: reasoning quality is below Q3_K_XL/Q4 for complex reasoning. Keep Q3_K_XL as the primary engine for agentic coding if quality matters.
-- DFlash2 only helps at low temperature; for high-temp creative chat, disable `--draft` (prefill is ~23% faster without it).
-- This is a minimal local fork: upstream only supports the 7900 XTX, so the GPU name and prefill batch are patched. Watch for upstream updates.
-- **No vision support**: Citron hard-codes `modalities: {vision: false}` and has no image/mmproj code path.
+- **Why IQ3_XXS is the reference configuration.** It is the quantization that keeps the full model plus the 256K-token context inside the card's 20 GB VRAM: measured resident is ~18.3 GB (benchmark table above), leaving headroom for scratch buffers and the DFlash2 drafter. Heavier quantizations do not fit — UD-Q3_K_XL is ~30.9 GB on disk, larger than the card's entire 20 GB VRAM (measured resident ~20.7 GB, already past the limit), so it cannot hold the full model plus the full context on this card. IQ3_XXS is therefore the configuration this fork targets and benchmarks against.
+- **DFlash2 only helps at low temperature.** Adaptive verification requires greedy decoding; at high temperature the drafter's proposals are mostly rejected. For high-temperature creative chat, disable `--draft` — prefill is also ~23% faster without it.
+- **Minimal local fork.** Upstream only matches the 7900 XTX, so the GPU name and prefill batch are patched here. Watch for upstream updates.
+- **No vision support.** Citron hard-codes `modalities: {vision: false}` and has no image/mmproj code path; image input is not available in this build.
 
 ---
 
