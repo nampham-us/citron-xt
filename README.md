@@ -6,6 +6,8 @@ A minimal fork of [kazuho/citron](https://github.com/kazuho/citron) that runs Ci
 
 > **MacOS port is available in the [macOS](https://github.com/kazuho/citron/tree/macOS#readme) branch.**
 
+> This fork is listed on the upstream [Ports wiki](https://github.com/kazuho/citron/wiki/Ports). The small-batch temporary-aliasing bug ([#6](https://github.com/kazuho/citron/issues/6)) that `acb7578` worked around by forcing `prefill_batch = 4096` was fixed upstream by Kazuho Oku in [`b88ec9e`](https://github.com/kazuho/citron/commit/b88ec9e9d10df19ec34f27f41ffada1f3f506a4b) and is cherry-picked here; the forced-4096 override has been removed.
+
 ## What is Citron
 
 Citron is a Ruby inference engine designed for long contexts and agentic work on a single Radeon GPU. It targets Qwen4-35B-A3B in the GSQ-RCO-IQ3_XXS quantization and defaults to a **256K-token context** (262,144 tokens shared by the prompt and response).
@@ -19,11 +21,12 @@ Citron is a Ruby inference engine designed for long contexts and agentic work on
   llama-quantize --tensor-type 'selector_.*=bf16' Qwen4-35B-A3B-DFlash2-BF16.gguf Qwen4-35B-A3B-DFlash2-Q8_0.gguf q8_0
   ```
 
-## Patches (4 commits on top of upstream `main`)
+## Patches (4 commits on top of upstream `main`, plus upstream fixes cherry-picked)
 
 | Commit | Description |
 |---|---|
-| `acb7578` | **Adapt Citron to the Radeon RX 7900 XT (20 GB).** `select_gpu()` accepts `"7900 XT"` as well — upstream only matches `"7900 XTX"`, so the XT was rejected with "No Radeon RX 7900 XTX is visible to Vulkan". `Qwen4.prefill_batch` always uses batch 4096 for GSQ-RCO checkpoints (file_type 23): the small-batch path (`batch < 1024`, temporary aliasing) produces **wrong logits when group >= 5 layers** → garbage output. Verified with `diagnostics/check-tile-matvec`, `fixed-logits`, `check-prompt-cycle` (batch 32 + 8-layer slice = garbage; batch 4096 + 8-layer slice = correct). `dflash2_confidence` default `0.35` → `0.7` (at 0.35 the drafter proposes mostly junk under sampling: 21% acceptance vs 44% at 0.7). Diagnostics GPU rename. |
+| `acb7578` | **Adapt Citron to the Radeon RX 7900 XT (20 GB).** `select_gpu()` accepts `"7900 XT"` as well — upstream only matches `"7900 XTX"`, so the XT was rejected with "No Radeon RX 7900 XTX is visible to Vulkan". `Qwen4.prefill_batch` always used batch 4096 for GSQ-RCO checkpoints (file_type 23): the small-batch path (`batch < 1024`, temporary aliasing) produced **wrong logits when group >= 5 layers** → garbage output. Verified with `diagnostics/check-tile-matvec`, `fixed-logits`, `check-prompt-cycle` (batch 32 + 8-layer slice = garbage; batch 4096 + 8-layer slice = correct). `dflash2_confidence` default `0.35` → `0.7` (at 0.35 the drafter proposes mostly junk under sampling: 21% acceptance vs 44% at 0.7). Diagnostics GPU rename. **The forced-4096 part has since been removed** — see the cherry-picked `b88ec9e` row below. |
+| `b88ec9e` (upstream, cherry-picked) | **Fix the temporary-aliasing race at small prefill batches ([#6](https://github.com/kazuho/citron/issues/6)).** Temporaries shared memory when their lifetimes were disjoint in the generic ops, but decode, short prefill tails and verification widths run fused row units instead, where they need not be: the `qwen4_mix_q8` row unit reads `normalized` while writing `qx`, which placement had given the same address, so at prefill batch 64–768 a workgroup's packing could overwrite channels another had yet to read. Both packings (Graph's interval packing and the prompt graphs' largest-first) now let two temporaries share memory only if their lifetimes are disjoint in the generic ops **and** in each recorded sequence that runs. Cherry-picked together with its prerequisite `02d703b` (the placement-schedule recording and `diagnostics/check-temporary-aliasing` tool). With this fix the fork's forced `prefill_batch = 4096` override for GSQ-RCO is no longer needed and has been removed (`diagnostics/check-temporary-aliasing` reports 0 conflicts at batches 64–2048; before the fix upstream reported 10 per width at 64–768). |
 | `d49c27f` | Stub `/metrics` and `/mcp` so PolyStrata monitors stop 404-spamming the log (581 `/metrics` + 58 `/mcp` errors before the stub). |
 | `f4ef4f7` | Map OpenAI/OpenCode reasoning efforts onto Citron's scale: `none→off`, `minimal→low`, `low→low`, `medium→high`, `high→high`, `xhigh→xhigh`; unknown values fall back to the server default instead of 400. Fixes OpenCode `unknown reasoning effort`. |
 | `5ff4974` | Sanitise reserved turn delimiters in chat content instead of rejecting: content containing `[im_start]`/`[im_end]`/`[endoftext]` is rendered so it cannot forge turn boundaries. Fixes OpenCode `message contains a reserved turn delimiter` (agent history / tool output often mentions these tokens). |
@@ -123,7 +126,7 @@ python scripts/apply-lora-gsq.py
 
 - **Why IQ3_XXS is the reference configuration.** It is the quantization that keeps the full model plus the 256K-token context inside the card's 20 GB VRAM: measured resident is ~18.3 GB (benchmark table above), leaving headroom for scratch buffers and the DFlash2 drafter. Heavier quantizations do not fit — UD-Q3_K_XL is ~30.9 GB on disk, larger than the card's entire 20 GB VRAM (measured resident ~20.7 GB, already past the limit), so it cannot hold the full model plus the full context on this card. IQ3_XXS is therefore the configuration this fork targets and benchmarks against.
 - **DFlash2 only helps at low temperature.** Adaptive verification requires greedy decoding; at high temperature the drafter's proposals are mostly rejected. For high-temperature creative chat, disable `--draft` — prefill is also ~23% faster without it.
-- **Minimal local fork.** Upstream only matches the 7900 XTX, so the GPU name and prefill batch are patched here. Watch for upstream updates.
+- **Minimal local fork.** Upstream only matches the 7900 XTX, so the GPU name is patched here. The prefill-batch override from `acb7578` has been removed: the narrow-batch logit corruption it worked around was the temporary-aliasing race fixed upstream in [`b88ec9e`](https://github.com/kazuho/citron/commit/b88ec9e9d10df19ec34f27f41ffada1f3f506a4b) (kazuho/citron#6), cherry-picked here with its prerequisite `02d703b`. This fork is listed on the upstream [Ports wiki](https://github.com/kazuho/citron/wiki/Ports). Watch for upstream updates.
 - **No vision support.** Citron hard-codes `modalities: {vision: false}` and has no image/mmproj code path; image input is not available in this build.
 
 ---
